@@ -26,7 +26,9 @@ export function EventsView() {
   const [eventType, setEventType] = useState("");
   const [sort, setSort] = useState<EventSort>("newest");
   const [dateRange, setDateRange] = useState<"all" | "1h" | "24h" | "7d">("all");
-  const [offset, setOffset] = useState(0);
+  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [cursorHistory, setCursorHistory] = useState<string[]>([]);
   const [items, setItems] = useState<ApiEvent[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -34,10 +36,15 @@ export function EventsView() {
   const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState<ApiEvent | null>(null);
 
+  const resetPagination = () => {
+    setCursor(undefined);
+    setCursorHistory([]);
+  };
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedQuery(searchInput);
-      setOffset(0);
+      resetPagination();
     }, 250);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
@@ -53,7 +60,7 @@ export function EventsView() {
     listEvents(
       {
         limit: PAGE_SIZE,
-        offset,
+        cursor,
         status: status === "all" ? undefined : status,
         eventType: eventType.trim() || undefined,
         q: debouncedQuery.trim() || undefined,
@@ -66,6 +73,7 @@ export function EventsView() {
         if (controller.signal.aborted) return;
         setItems(page.items);
         setTotal(page.total);
+        setNextCursor(page.next_cursor ?? null);
         setError("");
       })
       .catch((err: unknown) => {
@@ -77,7 +85,7 @@ export function EventsView() {
       });
 
     return () => controller.abort();
-  }, [offset, status, eventType, debouncedQuery, dateRange, sort, reload, apiVersion]);
+  }, [cursor, status, eventType, debouncedQuery, dateRange, sort, reload, apiVersion]);
 
   const hasFilters =
     searchInput.trim() !== "" ||
@@ -93,7 +101,7 @@ export function EventsView() {
     setEventType("");
     setDateRange("all");
     setSort("newest");
-    setOffset(0);
+    resetPagination();
   };
 
   return (
@@ -108,7 +116,10 @@ export function EventsView() {
               type="button"
               className="btn btn-secondary"
               disabled={loading}
-              onClick={() => setReload((v) => v + 1)}
+              onClick={() => {
+                resetPagination();
+                setReload((v) => v + 1);
+              }}
             >
               <RefreshCw size={14} className={loading ? "spin" : ""} /> Refresh
             </button>
@@ -148,7 +159,7 @@ export function EventsView() {
             value={status}
             onChange={(e) => {
               setStatus(e.target.value);
-              setOffset(0);
+              resetPagination();
             }}
           >
             <option value="all">All statuses</option>
@@ -165,7 +176,7 @@ export function EventsView() {
             value={dateRange}
             onChange={(e) => {
               setDateRange(e.target.value as "all" | "1h" | "24h" | "7d");
-              setOffset(0);
+              resetPagination();
             }}
           >
             <option value="all">All time</option>
@@ -180,7 +191,7 @@ export function EventsView() {
             value={sort}
             onChange={(e) => {
               setSort(e.target.value as EventSort);
-              setOffset(0);
+              resetPagination();
             }}
           >
             <option value="newest">Newest first</option>
@@ -253,22 +264,30 @@ export function EventsView() {
 
         <div className="pagination">
           <span className="tabular">
-            {total === 0 ? "0 results" : `${offset + 1}–${Math.min(offset + PAGE_SIZE, total)} of ${total.toLocaleString()}`}
+            {total === 0 ? "0 results" : `${items.length} of ${total.toLocaleString()}`}
           </span>
           <div style={{ display: "flex", gap: 6 }}>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              disabled={offset === 0 || loading}
-              onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+              disabled={cursorHistory.length === 0 || loading}
+              onClick={() => {
+                const prev = cursorHistory[cursorHistory.length - 1];
+                setCursorHistory((h) => h.slice(0, -1));
+                setCursor(prev === "" ? undefined : prev);
+              }}
             >
               Previous
             </button>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              disabled={offset + PAGE_SIZE >= total || loading}
-              onClick={() => setOffset(offset + PAGE_SIZE)}
+              disabled={!nextCursor || loading}
+              onClick={() => {
+                if (!nextCursor) return;
+                setCursorHistory((h) => [...h, cursor ?? ""]);
+                setCursor(nextCursor);
+              }}
             >
               Next
             </button>

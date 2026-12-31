@@ -27,6 +27,8 @@ export interface EventPageResponse {
   total: number;
   limit: number;
   offset: number;
+  has_more?: boolean;
+  next_cursor?: string | null;
 }
 
 export interface ApiAttempt {
@@ -53,6 +55,8 @@ export interface ConsoleAttemptPageResponse {
   total: number;
   limit: number;
   offset: number;
+  has_more?: boolean;
+  next_cursor?: string | null;
 }
 
 export interface AnalyticsSummary {
